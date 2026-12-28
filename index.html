@@ -8,198 +8,109 @@
 </head>
 <body>
 
-<main class="container">
-    <header class="topbar">
-        <h2>Controle de Entregas</h2>
-        <div class="month-filter-box">
-            <label for="filtro-mes">Mês:</label>
-            <select id="filtro-mes">
-                <option value="2026-01">Janeiro 2026</option>
-                <option value="2026-02">Fevereiro 2026</option>
-                <option value="2026-03">Março 2026</option>
-                <option value="2026-04">Abril 2026</option>
-                <option value="2026-05">Maio 2026</option>
-                <option value="2026-06">Junho 2026</option>
-                <option value="2026-07">Julho 2026</option>
-                <option value="2026-08">Agosto 2026</option>
-                <option value="2026-09">Setembro 2026</option>
-                <option value="2026-10">Outubro 2026</option>
-                <option value="2026-11">Novembro 2026</option>
-                <option value="2026-12">Dezembro 2026</option>
+<div class="container">
+    <h2>Controle de Entregas</h2>
+    
+    <div class="month-filter-box">
+        <span>Mês:</span>
+        <select id="filtro-mes" onchange="atualizarTela()">
+            <option value="2026-01">Janeiro 2026</option>
+            <option value="2026-02">Fevereiro 2026</option>
+            <option value="2026-03">Março 2026</option>
+            <option value="2026-04">Abril 2026</option>
+            <option value="2026-05">Maio 2026</option>
+            <option value="2026-06">Junho 2026</option>
+            <option value="2026-07">Julho 2026</option>
+            <option value="2026-08">Agosto 2026</option>
+            <option value="2026-09">Setembro 2026</option>
+            <option value="2026-10">Outubro 2026</option>
+            <option value="2026-11" selected>Novembro 2026</option>
+            <option value="2026-12">Dezembro 2026</option>
+        </select>
+    </div>
+
+    <div class="saldo-box">
+        <div>SALDO DO MÊS SELECIONADO</div>
+        <h1 id="saldo-total">R$ 0,00</h1>
+    </div>
+
+    <!-- ABAS -->
+    <div class="tabs">
+        <button class="tab active" onclick="mudarAba(0)">Cadastrar</button>
+        <button class="tab" onclick="mudarAba(1)">Extrato</button>
+        <button class="tab" onclick="mudarAba(2)">99 Food</button>
+        <button class="tab" onclick="mudarAba(3)">Keeta</button>
+        <button class="tab" onclick="mudarAba(4)">Uber</button>
+        <button class="tab" onclick="mudarAba(5)">Anual</button>
+    </div>
+
+    <!-- ABA 0: CADASTRAR -->
+    <div class="content active" id="aba-0">
+        <label>Tipo de Lançamento:</label>
+        <select id="tipo" onchange="verificarTipo()">
+            <option value="entrada">Entrada (Ganho)</option>
+            <option value="saida">Saída (Despesa)</option>
+        </select>
+
+        <div id="bloco-app">
+            <label>Aplicativo:</label>
+            <select id="app-origem">
+                <option value="99 Food">99 Food</option>
+                <option value="Keeta">Keeta</option>
+                <option value="Uber">Uber</option>
             </select>
         </div>
-    </header>
 
-    <section class="resumo-grid" aria-label="Resumo financeiro real">
-        <div class="saldo-box">
-            <span>SALDO REAL DO MÊS</span>
-            <h1 id="saldo-total">R$ 0,00</h1>
-            <small>Entradas menos despesas lançadas</small>
-        </div>
-        <div class="kpi-card">
-            <span>Entradas (Mês)</span>
-            <strong id="total-entradas">R$ 0,00</strong>
-        </div>
-        <div class="kpi-card">
-            <span>Despesas Lançadas (Mês)</span>
-            <strong id="total-saidas">R$ 0,00</strong>
-        </div>
-    </section>
-
-    <section class="km-box" aria-label="Simulação de KM e lucro estimado">
-        <div class="km-header">
-            <h3>Odômetro e Estimativa por KM (Separado do Saldo)</h3>
-            <div class="km-data-wrap">
-                <label for="km-data">Data:</label>
-                <input type="date" id="km-data">
-            </div>
+        <div id="bloco-categoria" style="display: none;">
+            <label>Categoria da Despesa:</label>
+            <input type="text" id="categoria" placeholder="Ex: Gasolina, Manutenção">
         </div>
 
-        <div class="km-inputs">
-            <div>
-                <label for="km-inicial">KM Inicial</label>
-                <input type="number" id="km-inicial" step="0.1" min="0" inputmode="decimal" placeholder="0">
-            </div>
-            <div>
-                <label for="km-final">KM Final</label>
-                <input type="number" id="km-final" step="0.1" min="0" inputmode="decimal" placeholder="0">
-            </div>
-            <div>
-                <label for="custo-km">Custo por KM (R$)</label>
-                <input type="number" id="custo-km" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
-            </div>
-            <button type="button" id="btn-salvar-km" class="btn-secundario">Salvar KM do Dia</button>
-        </div>
+        <label>Data:</label>
+        <input type="date" id="data">
 
-        <div class="km-resultados">
-            <div class="kpi-card">
-                <span>KM Rodados (Dia)</span>
-                <strong id="km-rodados">0,0 km</strong>
-            </div>
-            <div class="kpi-card">
-                <span>Ganhos do Dia</span>
-                <strong id="ganhos-dia">R$ 0,00</strong>
-            </div>
-            <div class="kpi-card">
-                <span>Custo KM (Separado)</span>
-                <strong id="custo-km-total">R$ 0,00</strong>
-            </div>
-            <div class="kpi-card">
-                <span>Lucro Estimado KM (Separado)</span>
-                <strong id="lucro-km-dia">R$ 0,00</strong>
-            </div>
-        </div>
-    </section>
+        <label>Descrição (Opcional):</label>
+        <input type="text" id="descricao" placeholder="Ex: Corridas noturnas">
 
-    <nav class="tabs" role="tablist">
-        <button class="tab active" data-aba="0">Cadastrar</button>
-        <button class="tab" data-aba="1">Extrato</button>
-        <button class="tab" data-aba="2">99 Food</button>
-        <button class="tab" data-aba="3">Keeta</button>
-        <button class="tab" data-aba="4">iFood</button>
-        <button class="tab" data-aba="5">Uber</button>
-        <button class="tab" data-aba="6">Anual / IR</button>
-    </nav>
+        <label>Valor (R$):</label>
+        <input type="number" id="valor" step="0.01" placeholder="0.00">
 
-    <section class="content active" id="aba-0">
-        <h3 id="titulo-form">Novo Lançamento</h3>
-        <form id="form-lancamento">
-            <input type="hidden" id="edit-id">
+        <button class="btn" onclick="salvar()">Salvar Lançamento</button>
+    </div>
 
-            <label for="tipo">Tipo de Lançamento:</label>
-            <select id="tipo">
-                <option value="entrada">Entrada (Ganho)</option>
-                <option value="saida">Saída (Despesa)</option>
-            </select>
-
-            <div id="bloco-app">
-                <label for="app-origem">Aplicativo:</label>
-                <select id="app-origem">
-                    <option value="99 Food">99 Food</option>
-                    <option value="Keeta">Keeta</option>
-                    <option value="iFood">iFood</option>
-                    <option value="Uber">Uber</option>
-                </select>
-            </div>
-
-            <div id="bloco-categoria" hidden>
-                <label for="categoria">Categoria da Despesa:</label>
-                <input type="text" id="categoria" list="sugestoes-categoria" placeholder="Ex: Gasolina, Manutenção">
-                <datalist id="sugestoes-categoria">
-                    <option value="Gasolina">
-                    <option value="Manutenção">
-                    <option value="Alimentação">
-                    <option value="Plano de dados">
-                    <option value="Outros">
-                </datalist>
-            </div>
-
-            <label for="data">Data:</label>
-            <input type="date" id="data" required>
-
-            <label for="descricao">Descrição (Opcional):</label>
-            <input type="text" id="descricao" placeholder="Ex: Corridas noturnas">
-
-            <label for="valor">Valor (R$):</label>
-            <input type="number" id="valor" step="0.01" min="0.01" inputmode="decimal" placeholder="0,00" required>
-
-            <div class="form-actions">
-                <button type="submit" class="btn" id="btn-salvar">Salvar Lançamento</button>
-                <button type="button" class="btn-secundario" id="btn-cancelar-edicao" hidden>Cancelar Edição</button>
-            </div>
-        </form>
-    </section>
-
-    <section class="content" id="aba-1">
-        <div class="section-header">
-            <h3>Extrato Geral do Mês</h3>
-            <div class="acoes-export">
-                <button type="button" id="btn-exportar-mes" class="btn-secundario">Exportar Mês (Excel)</button>
-            </div>
-        </div>
+    <!-- ABA 1: EXTRATO -->
+    <div class="content" id="aba-1">
+        <h3>Extrato Geral do Mês</h3>
         <div id="lista-geral"></div>
-    </section>
+    </div>
 
-    <section class="content" id="aba-2">
+    <!-- ABA 2: 99 FOOD -->
+    <div class="content" id="aba-2">
         <h3>Ganhos - 99 Food</h3>
         <div class="subtotal-box">Total: <span id="total-99">R$ 0,00</span></div>
         <div id="lista-99"></div>
-    </section>
+    </div>
 
-    <section class="content" id="aba-3">
+    <!-- ABA 3: KEETA -->
+    <div class="content" id="aba-3">
         <h3>Ganhos - Keeta</h3>
         <div class="subtotal-box">Total: <span id="total-keeta">R$ 0,00</span></div>
         <div id="lista-keeta"></div>
-    </section>
+    </div>
 
-    <section class="content" id="aba-4">
-        <h3>Ganhos - iFood</h3>
-        <div class="subtotal-box">Total: <span id="total-ifood">R$ 0,00</span></div>
-        <div id="lista-ifood"></div>
-    </section>
-
-    <section class="content" id="aba-5">
+    <!-- ABA 4: UBER -->
+    <div class="content" id="aba-4">
         <h3>Ganhos - Uber</h3>
         <div class="subtotal-box">Total: <span id="total-uber">R$ 0,00</span></div>
         <div id="lista-uber"></div>
-    </section>
+    </div>
 
-    <section class="content" id="aba-6">
-        <div class="section-header">
-            <h3>Relatório Anual Detalhado e Apoio IR (10%)</h3>
-            <div class="acoes-export">
-                <button type="button" id="btn-exportar-json" class="btn-secundario">Backup JSON</button>
-                <label class="btn-secundario file-label">
-                    Importar JSON
-                    <input type="file" id="input-importar-json" accept="application/json" hidden>
-                </label>
-                <button type="button" id="btn-exportar-anual" class="btn-secundario">Exportar Anual (Excel)</button>
-            </div>
-        </div>
-        <div id="resumo-ir-apps"></div>
+    <!-- ABA 5: ANUAL -->
+    <div class="content" id="aba-5">
+        <h3>Somatório Anual</h3>
         <div id="tabela-anual"></div>
-    </section>
-</main>
+    </div>
+</div>
 
 <script type="module" src="script.js"></script>
 </body>
