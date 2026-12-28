@@ -1,200 +1,350 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs, doc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const STORAGE_KEY = 'controle_entregas_lancamentos_v1';
+const KM_KEY = 'controle_entregas_km_v1';
+const APPS = ['99 Food', 'Keeta', 'iFood', 'Uber'];
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDV-q2ZVhz6BvC7vyDG8D8e3LBUGb2TZvc",
-  authDomain: "controle-de-entregas-f826e.firebaseapp.com",
-  projectId: "controle-de-entregas-f826e",
-  storageBucket: "controle-de-entregas-f826e.firebasestorage.app",
-  messagingSenderId: "344407439902",
-  appId: "1:344407439902:web:5fdbf39341b9f881b9cc0f"
-};
+const fmtBRL = (v) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const COLECAO = "lancamentos";
+const carregarLancamentos = () => JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+const salvarLancamentos = (lista) => localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
 
-let dados = [];
+const carregarKm = () => JSON.parse(localStorage.getItem(KM_KEY) || '{}');
+const salvarKmStorage = (obj) => localStorage.setItem(KM_KEY, JSON.stringify(obj));
 
-// Definir data atual no input ao carregar
-const dataInputEl = document.getElementById('data');
-if (dataInputEl) {
-  dataInputEl.valueAsDate = new Date();
-}
+const el = (id) => document.getElementById(id);
 
-// Carregar dados do Firebase ao iniciar a página
-async function carregarDadosDoFirebase() {
-  try {
-    const q = query(collection(db, COLECAO), orderBy("data", "desc"));
-    const querySnapshot = await getDocs(q);
-    dados = [];
-    querySnapshot.forEach((docSnap) => {
-      dados.push({ id: docSnap.id, ...docSnap.data() });
+function init() {
+    const hoje = new Date().toISOString().slice(0, 10);
+    el('data').value = hoje;
+    el('km-data').value = hoje;
+    el('filtro-mes').value = hoje.slice(0, 7);
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+        btn.addEventListener('click', () => mudarAba(Number(btn.dataset.aba)));
     });
+
+    el('filtro-mes').addEventListener('change', atualizarTela);
+    el('tipo').addEventListener('change', verificarTipo);
+    el('form-lancamento').addEventListener('submit', aoSalvarLancamento);
+    el('btn-cancelar-edicao').addEventListener('click', resetarFormulario);
+
+    el('km-data').addEventListener('change', carregarCamposKmDoDia);
+    el('km-inicial').addEventListener('input', atualizarResumoKm);
+    el('km-final').addEventListener('input', atualizarResumoKm);
+    el('custo-km').addEventListener('input', atualizarResumoKm);
+    el('btn-salvar-km').addEventListener('click', salvarKmDoDia);
+
+    el('btn-exportar-mes').addEventListener('click', exportarExcelMes);
+    el('btn-exportar-anual').addEventListener('click', exportarExcelAnual);
+
+    verificarTipo();
+    carregarCamposKmDoDia();
     atualizarTela();
-  } catch (error) {
-    console.error("Erro ao carregar dados do Firebase: ", error);
-  }
 }
 
-// Salvar Lançamento
-window.salvar = async function(event) {
-  if (event) event.preventDefault();
+function mudarAba(indice) {
+    document.querySelectorAll('.tab').forEach((b, i) => b.classList.toggle('active', i === indice));
+    document.querySelectorAll('.content').forEach((c, i) => c.classList.toggle('active', i === indice));
+}
 
-  const tipo = document.getElementById('tipo')?.value || 'entrada';
-  const aplicativo = document.getElementById('app-origem')?.value || '99 Food';
-  const categoria = document.getElementById('categoria')?.value || '';
-  const data = document.getElementById('data')?.value;
-  const descricao = document.getElementById('descricao')?.value || '';
-  const valorInput = document.getElementById('valor')?.value;
-  const valor = parseFloat(valorInput ? valorInput.replace(',', '.') : '0') || 0;
+function verificarTipo() {
+    const isSaida = el('tipo').value === 'saida';
+    el('bloco-app').hidden = isSaida;
+    el('bloco-categoria').hidden = !isSaida;
+}
 
-  if (!data || valor <= 0) {
-    alert("Por favor, preencha a data e um valor válido.");
-    return;
-  }
+function aoSalvarLancamento(e) {
+    e.preventDefault();
+    const lista = carregarLancamentos();
+    const editId = el('edit-id').value;
 
-  const novoLancamento = { tipo, aplicativo, categoria, data, descricao, valor };
+    const registro = {
+        id: editId || crypto.randomUUID(),
+        tipo: el('tipo').value,
+        app: el('tipo').value === 'entrada' ? el('app-origem').value : '',
+        categoria: el('tipo').value === 'saida' ? (el('categoria').value.trim() || 'Outros') : '',
+        data: el('data').value,
+        descricao: el('descricao').value.trim(),
+        valor: Number(el('valor').value)
+    };
 
-  try {
-    await addDoc(collection(db, COLECAO), novoLancamento);
-    alert("Lançamento salvo com sucesso!");
-    
-    // Limpar campos
-    const descEl = document.getElementById('descricao');
-    if (descEl) descEl.value = '';
-    const valEl = document.getElementById('valor');
-    if (valEl) valEl.value = '';
-    const catEl = document.getElementById('categoria');
-    if (catEl) catEl.value = '';
-    const dtEl = document.getElementById('data');
-    if (dtEl) dtEl.valueAsDate = new Date();
+    if (!registro.data || registro.valor <= 0) return;
 
-    await carregarDadosDoFirebase();
-  } catch (error) {
-    console.error("Erro ao salvar lançamento: ", error);
-    alert("Erro ao salvar no Firebase.");
-  }
-};
+    const idx = lista.findIndex((item) => item.id === editId);
+    if (idx >= 0) lista[idx] = registro;
+    else lista.push(registro);
 
-// Excluir Lançamento
-window.excluir = async function(idDoc) {
-  if (confirm("Deseja realmente excluir este lançamento da nuvem?")) {
-    try {
-      await deleteDoc(doc(db, COLECAO, idDoc));
-      await carregarDadosDoFirebase();
-    } catch (error) {
-      console.error("Erro ao excluir: ", error);
-      alert("Erro ao excluir.");
+    salvarLancamentos(lista);
+    resetarFormulario();
+    atualizarTela();
+}
+
+function editarLancamento(id) {
+    const item = carregarLancamentos().find((x) => x.id === id);
+    if (!item) return;
+
+    el('edit-id').value = item.id;
+    el('titulo-form').textContent = 'Editar Lançamento';
+    el('btn-salvar').textContent = 'Atualizar Lançamento';
+    el('btn-cancelar-edicao').hidden = false;
+
+    el('tipo').value = item.tipo;
+    verificarTipo();
+    el('app-origem').value = item.app || '99 Food';
+    el('categoria').value = item.categoria || '';
+    el('data').value = item.data;
+    el('descricao').value = item.descricao || '';
+    el('valor').value = item.valor;
+
+    mudarAba(0);
+}
+
+function excluirLancamento(id) {
+    if (!confirm('Deseja realmente excluir este lançamento?')) return;
+    const lista = carregarLancamentos().filter((x) => x.id !== id);
+    salvarLancamentos(lista);
+    atualizarTela();
+}
+
+function resetarFormulario() {
+    el('edit-id').value = '';
+    el('titulo-form').textContent = 'Novo Lançamento';
+    el('btn-salvar').textContent = 'Salvar Lançamento';
+    el('btn-cancelar-edicao').hidden = true;
+    el('form-lancamento').reset();
+    el('data').value = el('km-data').value || new Date().toISOString().slice(0, 10);
+    verificarTipo();
+}
+
+function carregarCamposKmDoDia() {
+    const data = el('km-data').value;
+    const dados = carregarKm()[data];
+    el('km-inicial').value = dados?.kmInicial ?? '';
+    el('km-final').value = dados?.kmFinal ?? '';
+    el('custo-km').value = dados?.custoKm ?? '';
+    atualizarResumoKm();
+}
+
+function salvarKmDoDia() {
+    const data = el('km-data').value;
+    if (!data) return;
+
+    const kmInicial = Number(el('km-inicial').value || 0);
+    const kmFinal = Number(el('km-final').value || 0);
+    const custoKm = Number(el('custo-km').value || 0);
+
+    if (kmFinal < kmInicial) {
+        alert('KM Final não pode ser menor que o KM Inicial.');
+        return;
     }
-  }
-};
 
-// Mudar de Aba (Ativa/Desativa conteúdos e botões)
-window.mudarAba = function(numAba) {
-  // Ocultar todas as abas e remover classe active dos botões
-  const conteudos = document.querySelectorAll('.content');
-  conteudos.forEach(c => c.classList.remove('active'));
+    const mapa = carregarKm();
+    mapa[data] = { kmInicial, kmFinal, custoKm };
+    salvarKmStorage(mapa);
+    atualizarResumoKm();
+    alert('KM do dia salvo.');
+}
 
-  const botoes = document.querySelectorAll('.tabs .tab');
-  botoes.forEach(b => b.classList.remove('active'));
+function atualizarResumoKm() {
+    const data = el('km-data').value;
+    const kmInicial = Number(el('km-inicial').value || 0);
+    const kmFinal = Number(el('km-final').value || 0);
+    const custoKm = Number(el('custo-km').value || 0);
 
-  // Ativar a aba correspondente
-  const abaAlvo = document.getElementById(`aba-${numAba}`);
-  if (abaAlvo) {
-    abaAlvo.classList.add('active');
-  }
-  if (botoes[numAba]) {
-    botoes[numAba].classList.add('active');
-  }
-};
+    const kmRodados = Math.max(0, kmFinal - kmInicial);
+    const custoEstimadoKm = kmRodados * custoKm;
 
-// Atualizar Tela, Extratos, Totais e Saldo do Mês
-window.atualizarTela = function() {
-  const mesSelecionado = document.getElementById('filtro-mes')?.value; // Ex: "2026-11"
-  
-  // Filtrar dados do mês selecionado (compara os 7 primeiros caracteres da data "YYYY-MM")
-  const dadosMes = dados.filter(item => item.data && item.data.startsWith(mesSelecionado));
+    const ganhosDia = carregarLancamentos()
+        .filter((x) => x.data === data && x.tipo === 'entrada')
+        .reduce((acc, x) => acc + x.valor, 0);
 
-  let totalEntradas = 0;
-  let totalSaidas = 0;
+    const lucroEstimadoKm = ganhosDia - custoEstimadoKm;
 
-  let total99 = 0;
-  let totalKeeta = 0;
-  let totalUber = 0;
+    el('km-rodados').textContent = `${kmRodados.toFixed(1).replace('.', ',')} km`;
+    el('ganhos-dia').textContent = fmtBRL(ganhosDia);
+    el('custo-km-total').textContent = fmtBRL(custoEstimadoKm);
+    el('lucro-km-dia').textContent = fmtBRL(lucroEstimadoKm);
+}
 
-  let htmlGeral = '';
-  let html99 = '';
-  let htmlKeeta = '';
-  let htmlUber = '';
-
-  dadosMes.forEach(item => {
-    const val = Number(item.valor) || 0;
-    const desc = item.descricao ? ` - ${item.descricao}` : '';
-    const cat = item.categoria ? ` (${item.categoria})` : '';
-    const btnExcluir = `<button onclick="excluir('${item.id}')" style="background:red; color:white; border:none; padding:2px 6px; cursor:pointer; margin-left:10px;">Excluir</button>`;
-    
-    const linhaHtml = `<div style="padding: 6px 0; border-bottom: 1px solid #eee;">${item.data.split('-').reverse().join('/')} | <b>${item.aplicativo || item.tipo}</b>: R$ ${val.toFixed(2)}${cat}${desc} ${btnExcluir}</div>`;
-
-    htmlGeral += linhaHtml;
-
-    if (item.tipo === 'entrada') {
-      totalEntradas += val;
-      if (item.aplicativo === '99 Food') {
-        total99 += val;
-        html99 += linhaHtml;
-      } else if (item.aplicativo === 'Keeta') {
-        totalKeeta += val;
-        htmlKeeta += linhaHtml;
-      } else if (item.aplicativo === 'Uber') {
-        totalUber += val;
-        htmlUber += linhaHtml;
-      }
-    } else if (item.tipo === 'saida') {
-      totalSaidas += val;
+function renderLista(containerId, itens) {
+    const box = el(containerId);
+    if (!itens.length) {
+        box.innerHTML = '<p>Nenhum lançamento neste período.</p>';
+        return;
     }
-  });
+    box.innerHTML = itens
+        .sort((a, b) => b.data.localeCompare(a.data))
+        .map((item) => {
+            const detalhe = item.tipo === 'entrada' ? item.app : `Despesa: ${item.categoria}`;
+            const classe = item.tipo === 'entrada' ? 'badge-entrada' : 'badge-saida';
+            const sinal = item.tipo === 'entrada' ? '+' : '-';
+            return `
+                <div class="item-lista">
+                    <div>
+                        <strong>${item.data}</strong> — ${detalhe}
+                        ${item.descricao ? `<div><small>${item.descricao}</small></div>` : ''}
+                    </div>
+                    <div class="item-acoes">
+                        <span class="${classe}">${sinal} ${fmtBRL(item.valor)}</span>
+                        <button type="button" class="btn-secundario" data-edit="${item.id}">Editar</button>
+                        <button type="button" class="btn-secundario" data-del="${item.id}">Excluir</button>
+                    </div>
+                </div>
+            `;
+        })
+        .join('');
 
-  // Calcular Saldo Líquido do Mês (Entradas - Saídas)
-  const saldoMes = totalEntradas - totalSaidas;
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => editarLancamento(b.dataset.edit)));
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => excluirLancamento(b.dataset.del)));
+}
 
-  // Atualizar elementos na tela
-  const saldoEl = document.getElementById('saldo-total');
-  if (saldoEl) {
-    saldoEl.innerText = `R$ ${saldoMes.toFixed(2)}`;
-    saldoEl.style.color = saldoMes < 0 ? '#ff4d4d' : '#2ecc71';
-  }
+function atualizarTela() {
+    const mes = el('filtro-mes').value;
+    const todos = carregarLancamentos();
+    const doMes = todos.filter((x) => x.data.startsWith(mes));
 
-  const listaGeralEl = document.getElementById('lista-geral');
-  if (listaGeralEl) listaGeralEl.innerHTML = htmlGeral || '<p>Nenhum lançamento neste mês.</p>';
+    const entradas = doMes.filter((x) => x.tipo === 'entrada').reduce((s, x) => s + x.valor, 0);
+    const saidas = doMes.filter((x) => x.tipo === 'saida').reduce((s, x) => s + x.valor, 0);
 
-  const lista99El = document.getElementById('lista-99');
-  if (lista99El) lista99El.innerHTML = html99 || '<p>Nenhum ganho registrado.</p>';
-  const t99El = document.getElementById('total-99');
-  if (t99El) t99El.innerText = `R$ ${total99.toFixed(2)}`;
+    el('total-entradas').textContent = fmtBRL(entradas);
+    el('total-saidas').textContent = fmtBRL(saidas);
+    el('saldo-total').textContent = fmtBRL(entradas - saidas);
 
-  const listaKeetaEl = document.getElementById('lista-keeta');
-  if (listaKeetaEl) listaKeetaEl.innerHTML = htmlKeeta || '<p>Nenhum ganho registrado.</p>';
-  const tKeetaEl = document.getElementById('total-keeta');
-  if (tKeetaEl) tKeetaEl.innerText = `R$ ${totalKeeta.toFixed(2)}`;
+    renderLista('lista-geral', doMes);
 
-  const listaUberEl = document.getElementById('lista-uber');
-  if (listaUberEl) listaUberEl.innerHTML = htmlUber || '<p>Nenhum ganho registrado.</p>';
-  const tUberEl = document.getElementById('total-uber');
-  if (tUberEl) tUberEl.innerText = `R$ ${totalUber.toFixed(2)}`;
-};
+    const porApp = {
+        '99 Food': { totalId: 'total-99', listaId: 'lista-99' },
+        'Keeta': { totalId: 'total-keeta', listaId: 'lista-keeta' },
+        'iFood': { totalId: 'total-ifood', listaId: 'lista-ifood' },
+        'Uber': { totalId: 'total-uber', listaId: 'lista-uber' }
+    };
 
-// Controlar exibição da categoria de despesa
-window.verificarTipo = function() {
-  const tipo = document.getElementById('tipo')?.value;
-  const blocoCat = document.getElementById('bloco-categoria');
-  const blocoApp = document.getElementById('bloco-app');
-  
-  if (blocoCat) blocoCat.style.display = (tipo === 'saida') ? 'block' : 'none';
-  if (blocoApp) blocoApp.style.display = (tipo === 'saida') ? 'none' : 'block';
-};
+    for (const app of APPS) {
+        const itensApp = doMes.filter((x) => x.tipo === 'entrada' && x.app === app);
+        const somaApp = itensApp.reduce((s, x) => s + x.valor, 0);
+        el(porApp[app].totalId).textContent = fmtBRL(somaApp);
+        renderLista(porApp[app].listaId, itensApp);
+    }
 
-// Inicialização ao carregar a página
-window.addEventListener('DOMContentLoaded', () => {
-  carregarDadosDoFirebase();
-});
+    renderAnualEIR(mes.slice(0, 4), todos);
+}
+
+function renderAnualEIR(ano, todos) {
+    const doAno = todos.filter((x) => x.data.startsWith(ano));
+
+    const totaisApp = {};
+    for (const app of APPS) {
+        totaisApp[app] = doAno
+            .filter((x) => x.tipo === 'entrada' && x.app === app)
+            .reduce((s, x) => s + x.valor, 0);
+    }
+
+    el('resumo-ir-apps').innerHTML = `
+        <table>
+            <thead>
+                <tr>
+                    <th>Aplicativo (${ano})</th>
+                    <th>Total Recebido</th>
+                    <th>10% Tributável (Apoio IR)</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${APPS.map((app) => `
+                    <tr>
+                        <td>${app}</td>
+                        <td>${fmtBRL(totaisApp[app])}</td>
+                        <td>${fmtBRL(totaisApp[app] * 0.1)}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+
+    const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+    el('tabela-anual').innerHTML = `
+        <table>
+            <thead>
+                <tr>
+                    <th>Mês</th>
+                    <th>99 Food</th>
+                    <th>Keeta</th>
+                    <th>iFood</th>
+                    <th>Uber</th>
+                    <th>Despesas Lançadas</th>
+                    <th>Saldo Real</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${meses.map((m) => {
+                    const itens = doAno.filter((x) => x.data.startsWith(m));
+                    const v99 = itens.filter((x) => x.tipo === 'entrada' && x.app === '99 Food').reduce((s, x) => s + x.valor, 0);
+                    const vKeeta = itens.filter((x) => x.tipo === 'entrada' && x.app === 'Keeta').reduce((s, x) => s + x.valor, 0);
+                    const vIfood = itens.filter((x) => x.tipo === 'entrada' && x.app === 'iFood').reduce((s, x) => s + x.valor, 0);
+                    const vUber = itens.filter((x) => x.tipo === 'entrada' && x.app === 'Uber').reduce((s, x) => s + x.valor, 0);
+                    const despesas = itens.filter((x) => x.tipo === 'saida').reduce((s, x) => s + x.valor, 0);
+                    const saldo = (v99 + vKeeta + vIfood + vUber) - despesas;
+                    return `
+                        <tr>
+                            <td>${m}</td>
+                            <td>${fmtBRL(v99)}</td>
+                            <td>${fmtBRL(vKeeta)}</td>
+                            <td>${fmtBRL(vIfood)}</td>
+                            <td>${fmtBRL(vUber)}</td>
+                            <td>${fmtBRL(despesas)}</td>
+                            <td>${fmtBRL(saldo)}</td>
+                        </tr>
+                    `;
+                }).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+function baixarPlanilhaHtml(nomeArquivo, htmlTabela) {
+    const blob = new Blob(
+        [`\uFEFF<html><head><meta charset="UTF-8"></head><body>${htmlTabela}</body></html>`],
+        { type: 'application/vnd.ms-excel;charset=utf-8;' }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nomeArquivo;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportarExcelMes() {
+    const mes = el('filtro-mes').value;
+    const itens = carregarLancamentos().filter((x) => x.data.startsWith(mes));
+    const linhas = itens.map((x) => `
+        <tr>
+            <td>${x.data}</td>
+            <td>${x.tipo}</td>
+            <td>${x.app || '-'}</td>
+            <td>${x.categoria || '-'}</td>
+            <td>${x.descricao || ''}</td>
+            <td>${x.valor.toFixed(2).replace('.', ',')}</td>
+        </tr>
+    `).join('');
+
+    baixarPlanilhaHtml(
+        `relatorio-mes-${mes}.xls`,
+        `<h3>Relatório Mensal ${mes}</h3>
+         <table border="1">
+            <tr><th>Data</th><th>Tipo</th><th>App</th><th>Categoria</th><th>Descrição</th><th>Valor (R$)</th></tr>
+            ${linhas}
+         </table>`
+    );
+}
+
+function exportarExcelAnual() {
+    const ano = el('filtro-mes').value.slice(0, 4);
+    baixarPlanilhaHtml(
+        `relatorio-anual-${ano}.xls`,
+        `<h3>Relatório Anual e Apoio IR (10%) - ${ano}</h3>
+         ${el('resumo-ir-apps').innerHTML}
+         ${el('tabela-anual').innerHTML}`
+    );
+}
+
+init();
